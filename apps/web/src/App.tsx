@@ -27,6 +27,8 @@ import {
 import { brand } from './config/brand'
 import { engine, useEngine, useStudio, execute, refreshPresets, sourceNames } from './studio'
 import { Rig, Sandbox, Settings } from './pages/Studio'
+import { Practice } from './pages/Practice'
+import { observePractice, useJournal } from './practiceJournal'
 import { InputControls } from './components/InOut'
 import { PresetManager } from './components/PresetManager'
 import { Modal } from './components/Controls'
@@ -109,6 +111,10 @@ function Workspace() {
     { dialog, open } = useStudio()
   const [folded, setFolded] = useState(false),
     [dismissed, setDismissed] = useState<string[]>()
+  const journalState = useJournal((s) =>
+    s.timer ? (s.timer.since === null ? '연습 기록 일시정지' : '연습 기록 중') : '',
+  )
+  useEffect(observePractice, [])
   useEffect(() => {
     execute(refreshPresets)
     const close = () => {
@@ -226,10 +232,11 @@ function Workspace() {
           <Routes>
             <Route path="/" element={<Navigate to="/rig" replace />} />
             <Route path="/rig" element={<Rig />} />
+            <Route path="/practice" element={<Practice />} />
             <Route path="/sandbox" element={<Sandbox />} />
             <Route path="/settings" element={<Settings />} />
             {nav
-              .filter((v) => !['rig', 'sandbox', 'settings'].includes(v.path))
+              .filter((v) => !['rig', 'practice', 'sandbox', 'settings'].includes(v.path))
               .map((v) => (
                 <Route
                   path={'/' + v.path}
@@ -256,6 +263,12 @@ function Workspace() {
           <span>
             SR <b>{e.ctx ? e.ctx.sampleRate / 1000 + ' kHz' : '—'}</b>
           </span>
+          {(e.backing?.playing || e.metronome || journalState) && current.path !== 'practice' && (
+            <NavLink to="/practice">
+              <Music2 />
+              {journalState || (e.backing?.playing ? '반주 재생 중' : '메트로놈 재생 중')}
+            </NavLink>
+          )}
           <button
             aria-haspopup="dialog"
             aria-label={'입력 설정 · ' + sourceNames[e.source]}

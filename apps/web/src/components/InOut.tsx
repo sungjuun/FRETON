@@ -148,7 +148,13 @@ export function LiveControls() {
     </div>
   )
 }
-function FileWave({ buffer }: { buffer: AudioBuffer }) {
+export function FileWave({
+  buffer,
+  label = '선택 파일 파형',
+}: {
+  buffer: AudioBuffer
+  label?: string
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current!,
@@ -171,9 +177,7 @@ function FileWave({ buffer }: { buffer: AudioBuffer }) {
     }
     g.stroke()
   }, [buffer])
-  return (
-    <canvas ref={ref} aria-label="선택 파일 파형" className="file-wave" width={640} height={48} />
-  )
+  return <canvas ref={ref} aria-label={label} className="file-wave" width={640} height={48} />
 }
 export function InputControls({ inDialog = false }: { inDialog?: boolean }) {
   const e = useEngine(),

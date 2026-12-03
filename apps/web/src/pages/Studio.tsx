@@ -129,7 +129,7 @@ function Bypass() {
     </button>
   )
 }
-function OutputControls() {
+export function OutputControls() {
   const e = useEngine()
   return (
     <div className="inline output-controls">

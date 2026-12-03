@@ -71,7 +71,7 @@ export class DspGraph {
   readonly output: GainNode
   readonly nam: SwitchPath
   readonly cabinet: SwitchPath
-  private master: GainNode
+  readonly masterInput: GainNode
   private paths: Record<ModuleId, SwitchPath>
   private main: SwitchPath
   private chainGate: GainNode
@@ -162,15 +162,15 @@ export class DspGraph {
     this.echo.connect(this.feedback).connect(this.echo)
     this.room = track(ctx.createConvolver())
     reverb.send.connect(this.room).connect(reverb.receive)
-    this.master = track(ctx.createGain())
-    this.master.gain.value = 0
+    this.masterInput = track(ctx.createGain())
+    this.masterInput.gain.value = 0
     // Transparent below the headroom threshold; the endpoint also bounds overs.
     const guard = track(ctx.createWaveShaper())
     guard.curve = Float32Array.from({ length: 4097 }, (_, i) =>
       Math.max(-0.97, Math.min(0.97, i / 2048 - 1)),
     )
     this.output = track(ctx.createGain())
-    this.main.output.connect(this.master).connect(guard).connect(this.output)
+    this.main.output.connect(this.masterInput).connect(guard).connect(this.output)
     this.update(settings, true)
   }
   private stage(id: ChainStage): SwitchPath {
@@ -338,9 +338,12 @@ export class DspGraph {
   bypass(value: boolean, initial = false) {
     this.main.mix(value ? 0 : 1, initial)
   }
+  monitorInstrument(audible: boolean, initial = false) {
+    smooth(this.main.output.gain, audible ? 1 : 0, this.ctx, initial)
+  }
   volume(db: number, muted: boolean, initial = false) {
     smooth(
-      this.master.gain,
+      this.masterInput.gain,
       muted ? 0 : dbToGain(Math.max(-60, Math.min(0, db))),
       this.ctx,
       initial,

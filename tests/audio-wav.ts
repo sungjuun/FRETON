@@ -7,8 +7,8 @@ export async function downloadFile(page: Page, label: string) {
   return readFile((await (await download).path())!)
 }
 
-export function audioWav(rate = 44100, channels = 1, frequency = 220) {
-  const frames = Math.floor(rate / 2),
+export function audioWav(rate = 44100, channels = 1, frequency = 220, seconds = 0.5) {
+  const frames = Math.floor(rate * seconds),
     bytes = frames * 2 * channels,
     b = Buffer.alloc(44 + bytes)
   b.write('RIFF')

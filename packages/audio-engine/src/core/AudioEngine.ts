@@ -3,11 +3,14 @@ import { factoryPresets, dbToGain, type Preset } from '../presets/config'
 import { signalBuffer, type Signal, type Source } from '../inputs/signals'
 import { TestSignalInput } from '../inputs/TestSignalInput'
 import { FileInput, type AudioInput } from '../inputs/FileInput'
+import { BackingTrack } from '../practice/BackingTrack'
 import { LiveInput, requestInput, type Channel } from '../inputs/LiveInput'
 import { NamSlot, type NamInfo } from '../amps/nam'
 import { decodeIR, type IRInfo } from '../cabinet/ir'
 import { renderAudio } from './offline'
-import { sameAsset, verifyRestore } from '../utils/fingerprint'
+import { fingerprint, sameAsset, verifyRestore } from '../utils/fingerprint'
+import { Metronome, validateRhythm } from '../practice/metronome'
+import { InputTuner } from '../practice/tuner'
 
 export const engineSampleRates = [44100, 48000, 96000] as const
 export class AudioEngine extends EventTarget {
@@ -16,6 +19,8 @@ export class AudioEngine extends EventTarget {
   inputMeter?: AnalyserNode
   outputMeter?: AnalyserNode
   private inputGain?: GainNode
+  private backingGain?: GainNode
+  private clickGain?: GainNode
   private input?: AudioInput
   private namSlot?: NamSlot
   private queue = Promise.resolve()
@@ -23,6 +28,7 @@ export class AudioEngine extends EventTarget {
   private closing = false
   private liveRequest = 0
   private fileRequest = 0
+  private backingRequest = 0
   private irRequest = 0
   private namRequest = 0
   requestedSampleRate?: number
@@ -42,6 +48,22 @@ export class AudioEngine extends EventTarget {
   fileName = ''
   fileSize = 0
   file?: FileInput
+  backing?: BackingTrack
+  backingSource?: { file: File; sha256: string }
+  get backingName() {
+    return this.backingSource?.file.name ?? ''
+  }
+  get backingHash() {
+    return this.backingSource?.sha256 ?? null
+  }
+  backingLoading = false
+  backingLevel = -12
+  backingSolo = false
+  bpm = 100
+  beatsPerBar = 4
+  clickLevel = -12
+  metronome?: Metronome
+  tuner?: InputTuner
   live?: LiveInput
   livePending = false
   irBuffer?: AudioBuffer
@@ -105,6 +127,12 @@ export class AudioEngine extends EventTarget {
       this.outputMeter = ctx.createAnalyser()
       this.inputMeter.fftSize = this.outputMeter.fftSize = 2048
       this.inputGain.connect(this.inputMeter).connect(this.graph.input)
+      this.backingGain = ctx.createGain()
+      this.backingGain.gain.value = dbToGain(this.backingLevel)
+      this.backingGain.connect(this.graph.masterInput)
+      this.clickGain = ctx.createGain()
+      this.clickGain.gain.value = dbToGain(this.clickLevel)
+      this.clickGain.connect(this.graph.masterInput)
       this.graph.output.connect(this.outputMeter).connect(ctx.destination)
       this.namSlot = new NamSlot(ctx, this.graph.nam, () => {
         this.namInfo = undefined
@@ -128,6 +156,9 @@ export class AudioEngine extends EventTarget {
   private async close() {
     this.closing = true
     this.generation++
+    this.stopMetronome()
+    this.stopTuner()
+    this.clearBacking()
     this.detachInput()
     const ctx = this.ctx
     try {
@@ -143,6 +174,10 @@ export class AudioEngine extends EventTarget {
       this.graph?.dispose()
       this.graph = undefined
       this.inputGain?.disconnect()
+      this.backingGain?.disconnect()
+      this.backingGain = undefined
+      this.clickGain?.disconnect()
+      this.clickGain = undefined
       this.inputMeter?.disconnect()
       this.outputMeter?.disconnect()
       this.inputGain = this.inputMeter = this.outputMeter = undefined
@@ -237,6 +272,125 @@ export class AudioEngine extends EventTarget {
     this.fileName = ''
     this.fileSize = 0
     this.changed()
+  }
+  async loadBacking(source: File | { sha256: string; readFile: () => Promise<File> }) {
+    const ctx = this.running()
+    const ticket = ++this.backingRequest
+    this.backingLoading = true
+    this.changed()
+    try {
+      const stored = 'readFile' in source
+      const file = stored ? await source.readFile() : source
+      if (ticket !== this.backingRequest) return
+      if (file.size > 100 * 1024 ** 2) throw Error('100 MiB 이하의 반주 파일을 선택하세요.')
+      const bytes = await file.arrayBuffer().catch((cause: unknown) => {
+        throw new Error('반주 파일을 읽을 수 없습니다. 파일을 다시 선택하세요.', { cause })
+      })
+      if (ticket !== this.backingRequest) return
+      // decodeAudioData detaches the original bytes. Identify the file before decoding.
+      const hash = await fingerprint(bytes)
+      if (ticket !== this.backingRequest) return
+      if (stored && hash !== source.sha256)
+        throw Error(
+          '저장된 반주가 등록한 파일과 다릅니다. 목록에서 삭제한 뒤 원본을 다시 저장하세요.',
+        )
+      const buffer = await ctx.decodeAudioData(bytes).catch((cause: unknown) => {
+        throw new Error(
+          '반주 파일을 읽을 수 없습니다. 브라우저에서 재생 가능한 오디오 파일을 선택하세요.',
+          { cause },
+        )
+      })
+      if (ticket !== this.backingRequest || !this.backingGain) return
+      this.backing?.disconnect()
+      this.backing = new BackingTrack(
+        ctx,
+        buffer,
+        this.backingGain,
+        () => {
+          this.syncMonitor()
+          this.changed()
+        },
+        this.report,
+      )
+      this.backingSource = { file, sha256: hash }
+      this.syncMonitor()
+    } catch (error) {
+      if (ticket === this.backingRequest) throw error
+    } finally {
+      if (ticket === this.backingRequest) {
+        this.backingLoading = false
+        this.changed()
+      }
+    }
+  }
+  clearBacking() {
+    this.backingRequest++
+    this.backing?.disconnect()
+    this.backing = undefined
+    this.backingSource = undefined
+    this.backingLoading = false
+    this.backingSolo = false
+    this.syncMonitor()
+    this.changed()
+  }
+  setBackingLevel(db: number) {
+    if (!Number.isFinite(db)) return
+    this.backingLevel = Math.max(-60, Math.min(0, db))
+    if (this.ctx && this.backingGain)
+      smooth(this.backingGain.gain, dbToGain(this.backingLevel), this.ctx)
+    this.changed()
+  }
+  setBackingSolo(value: boolean) {
+    this.backingSolo = value
+    this.syncMonitor()
+    this.changed()
+  }
+  setRhythm(bpm: number, beats: number) {
+    validateRhythm(bpm, beats)
+    if (this.bpm === bpm && this.beatsPerBar === beats) return
+    if (this.metronome) {
+      const previous = this.metronome
+      const offset = beats === this.beatsPerBar ? previous.beatPosition : 0
+      this.metronome = new Metronome(this.running(), this.clickGain!, bpm, beats, offset)
+      previous.stop()
+    }
+    this.bpm = bpm
+    this.beatsPerBar = beats
+    this.changed()
+  }
+  startMetronome() {
+    if (this.metronome) return
+    this.metronome = new Metronome(this.running(), this.clickGain!, this.bpm, this.beatsPerBar)
+    this.changed()
+  }
+  stopMetronome() {
+    if (!this.metronome) return
+    this.metronome.stop()
+    this.metronome = undefined
+    this.changed()
+  }
+  setClickLevel(db: number) {
+    if (!Number.isFinite(db)) return
+    this.clickLevel = Math.max(-60, Math.min(0, db))
+    if (this.ctx && this.clickGain) smooth(this.clickGain.gain, dbToGain(this.clickLevel), this.ctx)
+    this.changed()
+  }
+  startTuner() {
+    if (this.tuner) return
+    this.running()
+    this.tuner = new InputTuner(this.inputGain!)
+    this.changed()
+  }
+  stopTuner() {
+    if (!this.tuner) return
+    this.tuner.disconnect()
+    this.tuner = undefined
+    this.changed()
+  }
+  private syncMonitor(initial = false) {
+    const audible =
+      (this.source !== 'live' || this.monitor) && !(this.backingSolo && this.backing?.playing)
+    this.graph?.monitorInstrument(audible, initial)
   }
   async connectLive(id: string) {
     const ctx = this.running()
@@ -339,11 +493,8 @@ export class AudioEngine extends EventTarget {
     this.graph?.setOrder(this.preset.order)
     this.graph?.update(this.preset.settings)
     this.graph?.bypass(this.bypassed || this.dry, initial)
-    this.graph?.volume(
-      this.master,
-      this.closing || this.muted || (this.source === 'live' && !this.monitor),
-      initial,
-    )
+    this.syncMonitor(initial)
+    this.graph?.volume(this.master, this.closing || this.muted, initial)
     if (this.inputGain && this.ctx)
       smooth(this.inputGain.gain, dbToGain(this.level), this.ctx, initial)
     const { ir, nam } = this.preset

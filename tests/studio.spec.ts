@@ -11,7 +11,7 @@ test('Virtual Rig 탐색, 노브, 페달, 프리셋 저장 및 새로고침', as
   await expect(page.getByRole('button', { name: '엔진 시작', exact: true })).toBeVisible()
   await page.screenshot({ path: 'test-results/virtual-rig.png', fullPage: true })
   await page.getByRole('link', { name: 'Practice Room' }).click()
-  await expect(page.getByRole('heading', { name: '개발 예정' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '반주 트랙' })).toBeVisible()
   await page.getByRole('link', { name: 'Virtual Rig', exact: true }).click()
   await page.getByLabel('현재 프리셋', { exact: true }).selectOption('indie-drive')
   const bass = page.getByRole('slider', { name: 'Bass', exact: true })

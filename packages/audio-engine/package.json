@@ -5,6 +5,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@soundtouchjs/core": "2.1.1",
     "neural-amp-modeler-wasm": "3.3.0"
   }
 }

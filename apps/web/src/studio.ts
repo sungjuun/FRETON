@@ -126,6 +126,10 @@ export const signalNames = {
 }
 export const formatTime = (s: number) =>
   Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
+export function formatTrackTime(seconds: number) {
+  const hundredths = Math.floor(seconds * 100)
+  return formatTime(hundredths / 100) + '.' + String(hundredths % 100).padStart(2, '0')
+}
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
     void engine.stop()

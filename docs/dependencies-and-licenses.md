@@ -15,6 +15,8 @@ npm workspaces와 루트 `package-lock.json`으로 재현한다. 아래는 2026-
 | 정적 검사 및 서식 | eslint 10.15.0, @eslint/js 10.0.1, typescript-eslint 8.74.0, eslint-plugin-react-hooks 7.1.1, globals 16.5.0, prettier 3.10.1 | MIT. [ESLint](https://eslint.org/docs/latest/use/getting-started) · [Prettier](https://prettier.io/docs/install)                                                        |
 | 검사 런타임       | vitest 3.2.7, @playwright/test 1.65.1                                                                                         | Vitest MIT, Playwright Apache-2.0. [Vitest](https://vitest.dev/guide/) · [Playwright 브라우저](https://playwright.dev/docs/browsers)                                    |
 
+2026-12-02에 추가한 `@soundtouchjs/core` 2.1.1의 `Stretch`는 반주를 원래 음높이로 배속 재생한다. npm 배포본의 LICENSE는 MPL-2.0이다. 워크릿으로 별도 번들링하며 빌드에 원저작자·라이선스·사용한 버전의 소스 위치를 포함한다. [SoundTouchJS](https://github.com/cutterbl/SoundTouchJS/tree/master/packages/core) · [배포 고지](../apps/web/public/soundtouch-license.txt)
+
 앰프·페달 외관은 프로젝트 CSS와 SVG로 그린다. 합성 기타, 생성 리버브, 기본 프리셋, 시험 WAV와 선형 모델은 프로젝트 내 알고리즘·계수로 만든다. 사용자의 오디오 파일, IR, NAM 가중치는 별도 권리 대상이다. 외부 캡처나 상용 녹음·로고를 기본 콘텐츠로 묶지 않았다.
 
 소스 저장소의 개발용 모델 RiffSmith Distorted는 © 2026 Matt Hartman, MIT다. 제작자가 모델 가중치의 라이선스를 명시한 버전에서 원본과 고지를 함께 보관한다. Vite 앱의 프로덕션 산출물에는 이 테스트 파일을 복사하지 않는다. [고정 버전과 라이선스](../assets/test-audio/riffsmith/README.md)

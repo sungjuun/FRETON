@@ -1,0 +1,7 @@
+SoundTouchJS core 2.1.1 · Stretch
+Copyright (c) Olli Parviainen, Ryan Berdeen, Jakub Fiala and Steve 'Cutter' Blades.
+
+Distributed under the Mozilla Public License, version 2.0.
+License: https://www.mozilla.org/MPL/2.0/
+Source for the distributed version: https://registry.npmjs.org/@soundtouchjs/core/-/core-2.1.1.tgz
+Project: https://github.com/cutterbl/SoundTouchJS/tree/master/packages/core

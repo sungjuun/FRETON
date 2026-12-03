@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test'
+import { audioWav } from '../audio-wav'
+
+test('새로고침 후 같은 반주의 연습 기록과 지정한 톤을 다시 사용한다', async ({ page }) => {
+  await page.goto('/practice')
+  const start = page.getByRole('button', { name: '엔진 시작', exact: true })
+  const pick = page.getByLabel('반주 파일 선택')
+  const file = { name: '연습.wav', mimeType: 'audio/wav', buffer: audioWav() }
+  await start.click()
+  await pick.setInputFiles(file)
+  const tone = page.getByLabel('이 곡의 프리셋')
+  await tone.selectOption({ label: 'British Crunch' })
+  await page.getByRole('button', { name: '연습 기록 시작' }).click()
+  await expect(page.getByLabel('이번 연습 시간')).not.toHaveText('0:00')
+  await page.reload()
+  await expect(page.getByRole('button', { name: '연습 기록 시작' })).toBeVisible()
+  await expect(page.getByLabel('기록 합계')).toContainText('1회')
+  await expect(page.getByLabel('저장된 연습').locator('b')).not.toHaveText('0:00')
+  await start.click()
+  await pick.setInputFiles({ ...file, name: '이름 변경.wav' })
+  await expect(tone.locator('option:checked')).toHaveText('British Crunch')
+  await expect(page.getByText('현재 연주 톤 · Studio Clean')).toBeVisible()
+  await page.getByRole('button', { name: '구간 반복', exact: true }).click()
+  await page.getByRole('button', { name: '반주 재생', exact: true }).click()
+  await page.getByRole('button', { name: '곡 프리셋 적용' }).click()
+  await expect(page.getByText('현재 연주 톤 · British Crunch')).toBeVisible()
+  await expect(page.getByRole('button', { name: '반주 일시정지' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
